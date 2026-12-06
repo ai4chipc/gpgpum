@@ -1,0 +1,28 @@
+Disassembly of section .init:
+
+0000000180000000 <_start>:
+180000000: fc1022f3    	csrr	t0, nw
+180000004: 00000317    	auipc	t1, 0x0
+180000008: 0d430313    	addi	t1, t1, 0xd4
+18000000c: 0062900b    	vx_wspawn	t0, t1
+180000010: fff00293    	li	t0, -0x1
+180000014: 0002800b    	vx_tmc	t0
+180000018: 07c000ef    	jal	0x180000094 <init_regs>
+18000001c: 00100293    	li	t0, 0x1
+180000020: 0002800b    	vx_tmc	t0
+180000024: 00000337    	lui	t1, 0x0
+180000028: 04830313    	addi	t1, t1, 0x48
+18000002c: 02030463    	beqz	t1, 0x180000054 <_start+0x54>
+180000030: fc1022f3    	csrr	t0, nw
+180000034: 00000317    	auipc	t1, 0x0
+180000038: 0b830313    	addi	t1, t1, 0xb8
+18000003c: 0062900b    	vx_wspawn	t0, t1
+180000040: fff00293    	li	t0, -0x1
+180000044: 0002800b    	vx_tmc	t0
+180000048: 2d0000ef    	jal	0x180000318 <__init_tls>
+18000004c: 00100293    	li	t0, 0x1
+180000050: 0002800b    	vx_tmc	t0
+180000054: 0f8000ef    	jal	0x18000014c <main>
+180000058: 0040006f    	j	0x18000005c <exit>
+
+Disassembly of section .text:

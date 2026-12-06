@@ -1,0 +1,195 @@
+#!/bin/bash
+# gpgpu-cc -- single-command CUDA -> RISC-V GPU kernel compile driver.
+#
+#   scripts/gpgpu-cc [options] <file.cu>
+#
+# Options:
+#   -o <dir>        output directory (default: the current directory)
+#   -O <n>          optimization level for the RISC-V backend (default 3)
+#   -g <arch>       CUDA GPU arch for the CUDA front end (default sm_90)
+#   --schedule <n>  CuPBoP kernel schedule: 0 = thread mapping (the kernel body is
+#                   serialised into per-thread loops), 2 = 1:1 CUDA-thread to
+#                   hardware-thread mapping (default 2)
+#   --localmem <n>  1 = map __shared__ onto the hardware local memory (default 1,
+#                   only meaningful with --schedule 2); 0 = map it onto a TLS global
+#   --cores <n> --warps <n> --threads <n>   hardware configuration (4/16/32)
+#   --no-lto        keep the device runtime as separate objects (CUPBOP_LTO=0)
+#   -h, --help      this text
+#
+# The produced artifacts are:
+#   <name>.vxbin         the GPU kernel binary (Vortex kernel image)
+#   <name>.elf           the same image as a RISC-V ELF
+#   <name>.dump          llvm-objdump -D of the kernel ELF
+#   <name>-host.o        the host object file (x86_64)
+#
+# The compile flags are the ones Vortex 3.0's own tests/regression/common.mk
+# uses (see docs/toolchain.md); the CUDA front end is the Vortex LLVM's clang 20.
+#
+# --schedule/--localmem reach the CuPBoP kernel translator through the
+# VORTEX_SCHEDULE_FLAG / VORTEX_LOCALMEM_FLAG environment variables, which is how
+# CuPBoP_Vortex's own CuPBoP_env_setup.sh and examples/common.mk select them.
+# They are NOT the -DVORTEX_SCHE preprocessor define used further down: that one
+# only reaches the CUDA front end, so on its own it leaves the translator at its
+# built-in default of schedule 0.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=/dev/null
+source "$REPO_ROOT/software/toolchain/env.sh"
+
+OUTDIR="."
+OPTLEVEL=3
+CUDA_GPU_ARCH=sm_90
+SCHEDULE=2
+LOCALMEM=1
+NUM_CORES=4
+NUM_WARPS=16
+NUM_THREADS=32
+STARTUP_ADDR=0x180000000
+CUPBOP_LTO=1
+EXTRA_DEFS=""
+EXTRA_INCS=""
+EXTRA_CFLAGS=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) OUTDIR="$2"; shift 2;;
+    -D) EXTRA_DEFS="$EXTRA_DEFS -D$2"; shift 2;;
+    -D*) EXTRA_DEFS="$EXTRA_DEFS $1"; shift;;
+    -I) EXTRA_INCS="$EXTRA_INCS -I$2"; shift 2;;
+    -I*) EXTRA_INCS="$EXTRA_INCS $1"; shift;;
+    --extra) EXTRA_CFLAGS="$EXTRA_CFLAGS $2"; shift 2;;
+    -O) OPTLEVEL="$2"; shift 2;;
+    -g) CUDA_GPU_ARCH="$2"; shift 2;;
+    --schedule) SCHEDULE="$2"; shift 2;;
+    --localmem) LOCALMEM="$2"; shift 2;;
+    --cores) NUM_CORES="$2"; shift 2;;
+    --warps) NUM_WARPS="$2"; shift 2;;
+    --threads) NUM_THREADS="$2"; shift 2;;
+    --no-lto) CUPBOP_LTO=0; shift;;
+    --keep-temps|-h|--help)
+      sed -n '2,35p' "${BASH_SOURCE[0]}"; exit 0;;
+    *) SRC="$1"; shift;;
+  esac
+done
+[ -n "${SRC:-}" ] || { echo "error: no .cu file given" >&2; exit 1; }
+[ -f "$SRC" ] || { echo "error: $SRC not found" >&2; exit 1; }
+# absolute: the compile steps run in the output directory
+SRC="$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")"
+# Vendored public benchmarks keep their companion headers (PolyBench's
+# polybench.h / polybenchUtilFuncts.h / polybench.c) next to the .cu file, and
+# those are included with angle brackets, so the source directory has to be on
+# the include path.  Quoted includes already resolved relative to the file, so
+# this changes nothing for benchmarks that do not need it.
+SRC_DIR="$(dirname "$SRC")"
+
+NAME=$(basename "$SRC" .cu)
+mkdir -p "$OUTDIR"
+cd "$OUTDIR"
+
+L=$LLVM_PREFIX/bin
+CUDA_PATH="${CUDA_PATH:-$TOOLDIR/cuda-12.1}"
+KERNEL_LIBRARY=$VORTEX_HOME/sw/kernel
+CUDA_ARCH_TAG=${CUDA_GPU_ARCH#sm_}
+
+CONFIGS="-DVX_CFG_NUM_CORES=$NUM_CORES -DVX_CFG_NUM_WARPS=$NUM_WARPS -DVX_CFG_NUM_THREADS=$NUM_THREADS -DVX_CFG_EXT_A_ENABLE -DVX_CFG_EXT_ZACAS_ENABLE -DVX_CFG_L2_ENABLE"
+XCONFIGS=$(python3 "$VORTEX_HOME/ci/gen_config.py" --config="$VORTEX_HOME/VX_config.toml" --cflags="$CONFIGS -DVX_CFG_XLEN=64")
+
+echo "[1/6] CUDA -> device bitcode"
+"$L/clang++" -O0 -g -std=c++11 -DVORTEX_SCHE=$SCHEDULE -I"$SRC_DIR" $EXTRA_DEFS $EXTRA_INCS $EXTRA_CFLAGS \
+    -x cuda --cuda-path="$CUDA_PATH" --cuda-gpu-arch="$CUDA_GPU_ARCH" --cuda-device-only -nocudalib \
+    -Xclang -target-sdk-version=12.1 \
+    -emit-llvm -c "$SRC" -o "$NAME-cuda-nvptx64-nvidia-cuda-sm_${CUDA_ARCH_TAG}.bc"
+
+echo "[2/6] CUDA -> host bitcode"
+"$L/clang++" -O0 -g -std=c++11 -DVORTEX_SCHE=$SCHEDULE -I"$SRC_DIR" $EXTRA_DEFS $EXTRA_INCS $EXTRA_CFLAGS \
+    -x cuda --cuda-path="$CUDA_PATH" --cuda-host-only --sysroot=/ --target=x86_64-linux-gnu \
+    -emit-llvm -c "$SRC" -o "$NAME-host-x86_64-unknown-linux-gnu.bc"
+
+echo "[3/6] kernelTranslator (device bitcode -> Vortex kernel IR + wrapper)"
+# The translator writes kernel.bc, kernel_wrapper.cpp and kernel_meta.log.
+#
+# CuPBoP picks its kernel schedule and its __shared__ lowering from the
+# environment, not from -DVORTEX_SCHE.  Leaving these unset makes the translator
+# fall back to schedule 0, which serialises the kernel body into per-thread loops
+# and maps __shared__ onto a per-thread TLS global instead of the hardware local
+# memory -- both of which bypass the multi-warp / barrier / shared-memory RTL.
+export VORTEX_SCHEDULE_FLAG="$SCHEDULE"
+export VORTEX_LOCALMEM_FLAG="$LOCALMEM"
+echo "      VORTEX_SCHEDULE_FLAG=$VORTEX_SCHEDULE_FLAG VORTEX_LOCALMEM_FLAG=$VORTEX_LOCALMEM_FLAG"
+# mem_share2local writes kernel_lmem.log and generate_wrapper.cpp reads it back to
+# size the per-CTA local memory; a stale file left by an earlier compile in the
+# same output directory would be taken as this kernel's size.
+rm -f kernel_lmem.log
+"$CuPBoP_PATH/build/compilation/kernelTranslator" \
+    "$NAME-cuda-nvptx64-nvidia-cuda-sm_${CUDA_ARCH_TAG}.bc" "$NAME.bc"
+"$L/llvm-dis" "$NAME.bc" -o "$NAME.ll"
+
+echo "[4/6] hostTranslator (host bitcode -> host IR) + host object"
+"$CuPBoP_PATH/build/compilation/hostTranslator" \
+    "$NAME-host-x86_64-unknown-linux-gnu.bc" "$NAME-host.bc"
+"$L/llvm-dis" "$NAME-host.bc" -o "$NAME-host.ll"
+"$L/llc" --relocation-model=pic --filetype=obj "$NAME-host.bc" -o "$NAME-host.o"
+
+# --- RISC-V flags: Vortex 3.0's tests/regression/common.mk ------------------
+VX_CFLAGS="-O$OPTLEVEL --target=riscv64-unknown-elf --sysroot=$RISCV_SYSROOT \
+--gcc-toolchain=$RISCV_TOOLCHAIN_PATH \
+-march=rv64imafd -mabi=lp64d -mcmodel=medany \
+-Xclang -target-feature -Xclang +xvortex \
+-Xclang -target-feature -Xclang +zicond \
+-mllvm -disable-loop-idiom-all \
+-fno-rtti -fno-exceptions -nostartfiles -nostdlib \
+-fdata-sections -ffunction-sections \
+-I$VORTEX_HOME/sw/kernel/include -I$VORTEX_PATH/sw -I$VORTEX_PATH/hw -I$VORTEX_HOME/sw/common \
+-I$CuPBoP_PATH/runtime/include -I$CuPBoP_PATH/runtime/threadPool/include \
+-I$CuPBoP_PATH/runtime/include/cuda_stub -I$CuPBoP_PATH/compilation/KernelTranslation/include \
+-DNDEBUG -D__VORTEX__ -DXLEN_64 \
+-DNUM_CORES=$NUM_CORES -DNUM_WARPS=$NUM_WARPS -DNUM_THREADS=$NUM_THREADS \
+$CONFIGS $XCONFIGS -w -Wno-error"
+
+VX_LDFLAGS="-fuse-ld=lld \
+-Wl,-pie,--no-dynamic-linker,--apply-dynamic-relocs,-z,notext,-z,norelro \
+-Wl,-Bstatic,--gc-sections,-T,$VORTEX_HOME/sw/kernel/scripts/link64.ld,--defsym=STARTUP_ADDR=$STARTUP_ADDR \
+$KERNEL_LIBRARY/libvortex.a \
+-L$LIBC_PATH/lib -lm -lc \
+$LIBCRT_PATH/lib/baremetal/libclang_rt.builtins-riscv64.a"
+
+echo "[5/6] RISC-V kernel object + link"
+if [ ! -f "$KERNEL_LIBRARY/libvortex.a" ]; then
+  echo "      building $KERNEL_LIBRARY/libvortex.a"
+  make -C "$KERNEL_LIBRARY" >/dev/null 2>&1
+fi
+
+KERNEL_BC="$NAME.bc"
+if [ "$CUPBOP_LTO" = "1" ]; then
+  # Same as CuPBoP_Vortex's examples/v3_cell.mk with CUPBOP_LTO=1: the device
+  # runtime is compiled to bitcode with the same flags and llvm-linked into the
+  # translated kernel, so the __vx_* wrappers inline into the kernel.
+  RT=$CuPBoP_PATH/runtime/src/vortex/kernel
+  "$L/clang++" $VX_CFLAGS -emit-llvm -c "$RT/cudaKernelImpl.cpp"      -o "$NAME-cudaKernelImpl.lto.bc"
+  "$L/clang++" $VX_CFLAGS -emit-llvm -c "$RT/nv_libdevice_compat.cpp" -o "$NAME-nv_libdevice_compat.lto.bc"
+  "$L/llvm-link" "$NAME.bc" "$NAME-cudaKernelImpl.lto.bc" "$NAME-nv_libdevice_compat.lto.bc" -o "$NAME-lto.bc"
+  KERNEL_BC="$NAME-lto.bc"
+fi
+
+"$L/clang++" $VX_CFLAGS -c "$KERNEL_BC" -o "$NAME-kernel.o"
+"$L/clang++" $VX_CFLAGS -c kernel_wrapper.cpp -o "$NAME-wrapper.o"
+
+# two-pass startup link, exactly as Vortex's common.mk does it
+"$L/clang++" $VX_CFLAGS -DNEED_GP -DNEED_TLS -DNEED_INITFINI \
+    -c "$VORTEX_HOME/sw/kernel/src/vx_start.S" -o "$NAME-vx_start.o"
+"$L/clang++" $VX_CFLAGS "$NAME-vx_start.o" "$NAME-wrapper.o" "$NAME-kernel.o" $VX_LDFLAGS -o "$NAME.elf.tmp"
+"$L/clang++" $VX_CFLAGS $("$VORTEX_HOME/sw/kernel/scripts/kernel_startup.sh" "$L/llvm-objdump" "$NAME.elf.tmp") \
+    -c "$VORTEX_HOME/sw/kernel/src/vx_start.S" -o "$NAME-vx_start.o"
+"$L/clang++" $VX_CFLAGS "$NAME-vx_start.o" "$NAME-wrapper.o" "$NAME-kernel.o" $VX_LDFLAGS -o "$NAME.elf"
+rm -f "$NAME.elf.tmp"
+
+echo "[6/6] kernel image + disassembly"
+OBJCOPY="$L/llvm-objcopy" "$VORTEX_HOME/sw/kernel/scripts/vxbin.py" "$NAME.elf" "$NAME.vxbin"
+"$L/llvm-objdump" -D "$NAME.elf" > "$NAME.dump"
+
+echo
+echo "artifacts in $OUTDIR:"
+ls -la "$NAME.elf" "$NAME.vxbin" "$NAME.dump" "$NAME-host.o"

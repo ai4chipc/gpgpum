@@ -1,0 +1,6 @@
+# launch parameters for t20_wspawn_one: one launched warp
+ARGS="+ENTRY=0x10000 +KARGS=0x20000 +BLOCK_X=32 +BLOCK_Y=1 +BLOCK_Z=1 +GRID_X=1 +GRID_Y=1 +GRID_Z=1"
+GRID="1,1,1"
+BLOCK="32,1,1"
+DUMP_ADDR=0x30000
+DUMP_BYTES=32

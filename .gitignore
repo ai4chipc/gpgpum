@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.env
+.env.*
+*.key
+*.pem
+*.lic
+*.log
+/exports/
+/fpu_work/
+/.analysis/
+/.vx_tmp/
+/.agent_*
+**/asic/smoke/run/
+**/asic/smoke/run_asap7/
+**/fpga/xilinx/smoke/logs/

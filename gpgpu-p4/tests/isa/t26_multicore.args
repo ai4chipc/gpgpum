@@ -1,0 +1,6 @@
+# launch parameters for t26_multicore: two CTAs, one warp each
+ARGS="+ENTRY=0x10000 +KARGS=0x20000 +BLOCK_X=32 +BLOCK_Y=1 +BLOCK_Z=1 +GRID_X=2 +GRID_Y=1 +GRID_Z=1"
+GRID="2,1,1"
+BLOCK="32,1,1"
+DUMP_ADDR=0x31000
+DUMP_BYTES=544

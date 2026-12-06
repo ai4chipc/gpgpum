@@ -1,0 +1,51 @@
+executable instructions scanned: 2807
+
+=== Vortex custom instructions (executable sections only) ===
+space     opc    funct3 funct7   count  mnemonic
+custom-0  0x0B    0       0x00     17     vx_tmc
+custom-0  0x0B    1       0x00     5      vx_wspawn
+custom-0  0x0B    2       0x00     14     vx_split
+custom-0  0x0B    2       0x00     11     vx_split_n
+custom-0  0x0B    3       0x00     25     vx_join
+custom-0  0x0B    5       0x00     6      vx_pred
+custom-0  0x0B    5       0x00     1      vx_pred_n
+custom-0  0x0B    7       0x00     1      <unknown>
+
+=== distinct encodings ===
+vx_tmc      opcode=0x0B funct3=0 funct7=0x00  raw=0002800b  vx_tmc	t0                    x17  first @ 180000014
+vx_wspawn   opcode=0x0B funct3=1 funct7=0x00  raw=0062900b  vx_wspawn	t0, t1             x5  first @ 18000000c
+vx_split    opcode=0x0B funct3=2 funct7=0x00  raw=00032a8b  vx_split	s5, t1              x14  first @ 180002500
+vx_split_n  opcode=0x0B funct3=2 funct7=0x00  raw=0017260b  vx_split_n	a2, a4            x11  first @ 180000288
+vx_join     opcode=0x0B funct3=3 funct7=0x00  raw=0003b00b  vx_join	t2                   x25  first @ 1800002bc
+vx_pred     opcode=0x0B funct3=5 funct7=0x00  raw=0102d00b  vx_pred	t0, a6               x6  first @ 1800025f0
+vx_pred_n   opcode=0x0B funct3=5 funct7=0x00  raw=0053d08b  vx_pred_n	t2, t0             x1  first @ 1800002cc
+<unknown>   opcode=0x0B funct3=7 funct7=0x00  raw=0000700b  <unknown>                    x1  first @ 18000008c
+
+=== CSRs read ===
+  tmask                  (csr 0xCC4) x7    first @ 1800002ac   csrr	t0, tmask
+  mscratch               (csr 0x340) x5    first @ 18000016c   csrr	s0, mscratch
+  nt                     (csr 0xFC0) x5    first @ 180001cc0   csrr	s2, nt
+  nw                     (csr 0xFC1) x4    first @ 180000000   csrr	t0, nw
+  wid                    (csr 0xCC1) x4    first @ 180001cb8   csrr	a5, wid
+  tid                    (csr 0xCC0) x4    first @ 180001cd0   csrr	a6, tid
+  mhartid                (csr 0xF14) x2    first @ 1800000b0   csrr	t0, mhartid
+  nc                     (csr 0xFC2) x2    first @ 18000202c   csrr	a7, nc
+  cid                    (csr 0xCC2) x2    first @ 180002030   csrr	a6, cid
+
+=== launch / sync markers in the image ===
+  vx_spawn_threads   YES x48
+  vx_wspawn          YES x5
+  vx_tmc             YES x18
+  vx_dcr             no
+  vx_split           YES x25
+  vx_join            YES x25
+  vx_pred            YES x7
+  vx_barrier         no
+  vx_warp            no
+  vx_tex             YES x8
+  vx_local_mem       no
+  vx_fence           no
+  vx_tmask           no
+  vx_get_tid         no
+  vx_set_tid         no
+  vx_barrier_k       no

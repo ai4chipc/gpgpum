@@ -1,0 +1,5 @@
+# launch parameters for t21_fp_arith: 32 threads x 72 bytes
+ARGS="+ENTRY=0x10000 +KARGS=0x20000 +BLOCK_X=32 +BLOCK_Y=1 +BLOCK_Z=1 +GRID_X=1 +GRID_Y=1 +GRID_Z=1"
+GRID="1,1,1"
+BLOCK="32,1,1"
+DUMP_BYTES=2304

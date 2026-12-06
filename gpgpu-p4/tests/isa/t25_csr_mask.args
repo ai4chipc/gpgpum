@@ -1,0 +1,2 @@
+# launch parameters for t25_csr_mask: five result slots per thread
+DUMP_BYTES=512

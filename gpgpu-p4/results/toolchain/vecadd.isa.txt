@@ -1,0 +1,312 @@
+# Kernel ISA / ABI analysis -- vecadd
+
+## Build flags actually used
+
+```
+clang++ --target=riscv64-unknown-elf -march=rv64imafd -mabi=lp64d
+  -Xclang -target-feature -Xclang +xvortex -Xclang -target-feature -Xclang +zicond
+  -mllvm -disable-loop-idiom-all  -mcmodel=medany -O3
+  -fuse-ld=lld -Wl,-pie,--no-dynamic-linker,--apply-dynamic-relocs,-z,notext,-z,norelro
+  -Wl,-Bstatic,--gc-sections,-T,<vortex>/sw/kernel/scripts/link64.ld,--defsym=STARTUP_ADDR=0x180000000
+```
+
+## ELF header
+```
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Shared object file)
+  Machine:                           RISC-V
+  Version:                           0x1
+  Entry point address:               0x180000000
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          61440 (bytes into file)
+  Flags:                             0x4, double-float ABI
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         12
+  Size of section headers:           64 (bytes)
+  Number of section headers:         30
+  Section header string table index: 28
+```
+
+## Sections
+```
+There are 30 section headers, starting at offset 0xf000:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .init             PROGBITS        0000000180000000 001000 00005c 00  AX  0   0  1
+  [ 2] .text             PROGBITS        000000018000005c 00105c 002b80 00  AX  0   0  4
+  [ 3] .rodata           PROGBITS        0000000180002be0 003be0 000260 00 AMS  0   0  8
+  [ 4] .tdata            PROGBITS        0000000180003000 004000 000000 00   A  0   0  8
+  [ 5] .tbss             NOBITS          0000000180003000 004000 000044 00 WAT  0   0  8
+  [ 6] .preinit_array    PROGBITS        0000000180003000 004000 000000 00  WA  0   0  1
+  [ 7] .init_array       PROGBITS        0000000180003000 004000 000000 00  WA  0   0  1
+  [ 8] .fini_array       PROGBITS        0000000180003000 004000 000000 00  WA  0   0  1
+  [ 9] .data             PROGBITS        0000000180003000 004000 000008 00  WA  0   0  8
+  [10] .got              PROGBITS        0000000180003008 004008 000028 00  WA  0   0  8
+  [11] .sdata            PROGBITS        0000000180003030 004030 000098 08  AM  0   0  8
+  [12] .sbss             NOBITS          0000000180003100 004100 000004 00  WA  0   0  4
+  [13] .bss              NOBITS          0000000180003108 004100 000048 00  WA  0   0  8
+  [14] .rela.dyn         RELA            0000000180003150 004150 000048 18   A 16   0  8
+  [15] .dynamic          DYNAMIC         0000000180003198 004198 000160 10  WA 17   0  8
+  [16] .dynsym           DYNSYM          00000001800032f8 0042f8 000018 18   A 17   1  8
+  [17] .dynstr           STRTAB          0000000180003310 004310 000001 00   A  0   0  1
+  [18] .hash             HASH            0000000180003314 004314 000010 04   A 16   0  4
+  [19] .gnu.hash         GNU_HASH        0000000180003328 004328 00001c 00   A 16   0  8
+  [20] .comment          PROGBITS        0000000000000000 004344 0000f0 01  MS  0   0  1
+  [21] .debug_info       PROGBITS        0000000000000000 004434 002a6c 00      0   0  1
+  [22] .debug_abbrev     PROGBITS        0000000000000000 006ea0 00024a 00      0   0  1
+  [23] .debug_line       PROGBITS        0000000000000000 0070ea 0002d5 00      0   0  1
+  [24] .debug_frame      PROGBITS        0000000000000000 0073c0 002468 00      0   0  8
+  [25] .debug_str        PROGBITS        0000000000000000 009828 0012d1 01  MS  0   0  1
+  [26] .riscv.attributes RISCV_ATTRIBUTES 0000000000000000 00aaf9 00006e 00      0   0  1
+  [27] .symtab           SYMTAB          0000000000000000 00ab68 0032a0 18     29 488  8
+  [28] .shstrtab         STRTAB          0000000000000000 00de08 00010c 00      0   0  1
+  [29] .strtab           STRTAB          0000000000000000 00df14 0010e9 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), p (processor specific)
+```
+
+## Global symbols
+```
+0000000180000000 A STARTUP_ADDR
+0000000180000080 T _Exit
+0000000180000100 T cuda_vectorAddPKfS0_Pfi_wrapper(void*)
+0000000180003150 B __BSS_END__
+0000000180003000 D __DATA_BEGIN__
+0000000180003030 R __SDATA_BEGIN__
+0000000180003100 R __bss_start
+0000000180003800 D __global_pointer
+0000000180003800 D __gp_data
+0000000180000318 T __init_tls
+0000000000000020 B __local_group_id
+0000000180002540 W __stdio_exit
+000000000000001c B __sub_group_id
+0000000000000048 A __tbss_size
+0000000000000000 A __tdata_size
+0000000000000048 A __tls_block_size
+0000000180003108 V __vx_lmem_per_cta_bytes
+0000000180003100 B __warps_per_group
+0000000180003100 R _edata
+0000000180003150 B _end
+0000000180002540 W _fini
+0000000180000000 T _start
+0000000180003130 B blockDim
+0000000000000038 B blockIdx
+0000000000000000 B block_index_x
+0000000000000004 B block_index_y
+0000000000000008 B block_index_z
+0000000180003124 B block_size
+0000000180003118 B block_size_x
+000000018000311c B block_size_y
+0000000180003120 B block_size_z
+0000000180003000 D callbacks
+0000000180003128 B dyn_shared_mem_size
+000000018000005c T exit
+0000000180003140 B gridDim
+000000018000310c B grid_size_x
+0000000180003110 B grid_size_y
+0000000180003114 B grid_size_z
+000000018000014c T main
+0000000180002590 T memcpy
+0000000180002a94 T memset
+0000000000000018 B sche_0_thread_idx_TLS
+0000000000000028 B threadIdx
+000000000000000c B thread_id_x
+0000000000000010 B thread_id_y
+0000000000000014 B thread_id_z
+0000000180001c48 T tiny_vprintf
+0000000180000278 T vectorAddPKfS0_Pfi_wrapper
+0000000180000474 T vx_printf
+00000001800003c4 T vx_putchar
+00000001800024c4 T vx_serial
+0000000180001fc4 T vx_spawn_threads
+```
+
+## Instruction histogram (mnemonic -> count), llvm-objdump
+```
+     12 ffe5b8ff
+      3 ffe7
+      3 ffe69cff
+      2 ffe9
+      2 b8ff
+      1 fff1
+      1 ffe948ff
+      1 ffe720ff
+      1 ffe6
+      1 f000
+      1 e907
+      1 e62e42fe
+      1 d8f80a0c
+      1 d8e30a0c
+      1 d287a763
+      1 cdcd
+      1 c68a288b
+      1 b505
+      1 a409
+```
+
+## Non-base RISC-V mnemonics (Vortex extensions), sorted
+```
+a409
+b505
+b8ff
+c68a288b
+cdcd
+d287a763
+d8e30a0c
+d8f80a0c
+e62e42fe
+e907
+f000
+ffe5b8ff
+ffe6
+ffe69cff
+ffe7
+ffe720ff
+ffe9
+ffe948ff
+fff1
+```
+
+## CSR accesses in the kernel image
+```
+```
+
+## Launch model markers in the kernel image
+```
+10:18000000c: 0062900b    	vx_wspawn	t0, t1
+22:18000003c: 0062900b    	vx_wspawn	t0, t1
+180:180000274: 5510106f    	j	0x180001fc4 <vx_spawn_threads>
+2095:0000000180001fc4 <vx_spawn_threads>:
+2100:180001fd4: 2e058063    	beqz	a1, 0x1800022b4 <vx_spawn_threads+0x2f0>
+2101:180001fd8: 14060c63    	beqz	a2, 0x180002130 <vx_spawn_threads+0x16c>
+2102:180001fdc: 32051463    	bnez	a0, 0x180002304 <vx_spawn_threads+0x340>
+2128:180002044: 45eee463    	bltu	t4, t5, 0x18000248c <vx_spawn_threads+0x4c8>
+2130:18000204c: 19e67a63    	bgeu	a2, t5, 0x1800021e0 <vx_spawn_threads+0x21c>
+2134:18000205c: 00058a63    	beqz	a1, 0x180002070 <vx_spawn_threads+0xac>
+2144:180002084: 00b8f463    	bgeu	a7, a1, 0x18000208c <vx_spawn_threads+0xc8>
+2147:180002090: 08b87663    	bgeu	a6, a1, 0x18000211c <vx_spawn_threads+0x158>
+2152:1800020a4: 2ab86e63    	bltu	a6, a1, 0x180002360 <vx_spawn_threads+0x39c>
+2155:1800020b0: 35156a63    	bltu	a0, a7, 0x180002404 <vx_spawn_threads+0x440>
+2177:180002108: 00f8900b    	vx_wspawn	a7, a5
+2181:180002118: 00e7900b    	vx_wspawn	a5, a4
+2187:180002130: 04050663    	beqz	a0, 0x18000217c <vx_spawn_threads+0x1b8>
+2196:180002154: 04f50463    	beq	a0, a5, 0x18000219c <vx_spawn_threads+0x1d8>
+2202:18000216c: 34a80463    	beq	a6, a0, 0x1800024b4 <vx_spawn_threads+0x4f0>
+2205:180002178: 0340006f    	j	0x1800021ac <vx_spawn_threads+0x1e8>
+2230:1800021dc: 2a0e8663    	beqz	t4, 0x180002488 <vx_spawn_threads+0x4c4>
+2242:18000220c: 00b8f463    	bgeu	a7, a1, 0x180002214 <vx_spawn_threads+0x250>
+2245:180002218: f0b872e3    	bgeu	a6, a1, 0x18000211c <vx_spawn_threads+0x158>
+2249:180002228: 14b86c63    	bltu	a6, a1, 0x180002380 <vx_spawn_threads+0x3bc>
+2254:18000223c: 20656e63    	bltu	a0, t1, 0x180002458 <vx_spawn_threads+0x494>
+2274:18000228c: 14031a63    	bnez	t1, 0x1800023e0 <vx_spawn_threads+0x41c>
+2275:180002290: e80400e3    	beqz	s0, 0x180002110 <vx_spawn_threads+0x14c>
+2283:1800022b0: e61ff06f    	j	0x180002110 <vx_spawn_threads+0x14c>
+2284:1800022b4: 16060a63    	beqz	a2, 0x180002428 <vx_spawn_threads+0x464>
+2285:1800022b8: 0e050863    	beqz	a0, 0x1800023a8 <vx_spawn_threads+0x3e4>
+2294:1800022dc: 1cf50663    	beq	a0, a5, 0x1800024a8 <vx_spawn_threads+0x4e4>
+2300:1800022f4: 1ca80463    	beq	a6, a0, 0x1800024bc <vx_spawn_threads+0x4f8>
+2303:180002300: 0d40006f    	j	0x1800023d4 <vx_spawn_threads+0x410>
+2313:180002328: ccf50ee3    	beq	a0, a5, 0x180002004 <vx_spawn_threads+0x40>
+2321:180002348: 13f80a63    	beq	a6, t6, 0x18000247c <vx_spawn_threads+0x4b8>
+2326:18000235c: cbdff06f    	j	0x180002018 <vx_spawn_threads+0x54>
+2330:18000236c: 0b156463    	bltu	a0, a7, 0x180002414 <vx_spawn_threads+0x450>
+2334:18000237c: d49ff06f    	j	0x1800020c4 <vx_spawn_threads+0x100>
+2340:180002394: 0c656a63    	bltu	a0, t1, 0x180002468 <vx_spawn_threads+0x4a4>
+2344:1800023a4: eadff06f    	j	0x180002250 <vx_spawn_threads+0x28c>
+```
+
+## Entry point / first instructions at the link address
+```
+
+vecadd.elf:	file format elf64-littleriscv
+
+Disassembly of section .init:
+
+0000000180000000 <_start>:
+180000000: fc1022f3    	csrr	t0, nw
+180000004: 00000317    	auipc	t1, 0x0
+180000008: 0d430313    	addi	t1, t1, 0xd4
+18000000c: 0062900b    	vx_wspawn	t0, t1
+180000010: fff00293    	li	t0, -0x1
+180000014: 0002800b    	vx_tmc	t0
+180000018: 07c000ef    	jal	0x180000094 <init_regs>
+18000001c: 00100293    	li	t0, 0x1
+180000020: 0002800b    	vx_tmc	t0
+180000024: 00000337    	lui	t1, 0x0
+180000028: 04830313    	addi	t1, t1, 0x48
+18000002c: 02030463    	beqz	t1, 0x180000054 <_start+0x54>
+180000030: fc1022f3    	csrr	t0, nw
+180000034: 00000317    	auipc	t1, 0x0
+180000038: 0b830313    	addi	t1, t1, 0xb8
+18000003c: 0062900b    	vx_wspawn	t0, t1
+180000040: fff00293    	li	t0, -0x1
+180000044: 0002800b    	vx_tmc	t0
+180000048: 2d0000ef    	jal	0x180000318 <__init_tls>
+18000004c: 00100293    	li	t0, 0x1
+180000050: 0002800b    	vx_tmc	t0
+180000054: 0f8000ef    	jal	0x18000014c <main>
+180000058: 0040006f    	j	0x18000005c <exit>
+
+Disassembly of section .text:
+
+000000018000005c <exit>:
+18000005c: ff010113    	addi	sp, sp, -0x10
+180000060: 00113423    	sd	ra, 0x8(sp)
+180000064: 00813023    	sd	s0, 0x0(sp)
+180000068: 00050413    	mv	s0, a0
+18000006c: 2fc000ef    	jal	0x180000368 <__funcs_on_exit>
+180000070: 4d4020ef    	jal	0x180002544 <libc_exit_fini>
+180000074: 4cc020ef    	jal	0x180002540 <dummy>
+180000078: 00040513    	mv	a0, s0
+18000007c: 004000ef    	jal	0x180000080 <_Exit>
+
+0000000180000080 <_Exit>:
+180000080: 000082b7    	lui	t0, 0x8
+180000084: 3482829b    	addiw	t0, t0, 0x348
+180000088: 00a2a023    	sw	a0, 0x0(t0)
+18000008c: 0000700b    	<unknown>
+180000090: 0000000b    	vx_tmc	zero
+
+0000000180000094 <init_regs>:
+180000094: 00003197    	auipc	gp, 0x3
+180000098: 76c18193    	addi	gp, gp, 0x76c
+18000009c: 00000293    	li	t0, 0x0
+1800000a0: 02029293    	slli	t0, t0, 0x20
+1800000a4: 01fff137    	lui	sp, 0x1fff
+1800000a8: 00711113    	slli	sp, sp, 0x7
+1800000ac: 00516133    	or	sp, sp, t0
+1800000b0: f14022f3    	csrr	t0, mhartid
+1800000b4: 00e29313    	slli	t1, t0, 0xe
+1800000b8: 40610133    	sub	sp, sp, t1
+1800000bc: 00000337    	lui	t1, 0x0
+1800000c0: 04830313    	addi	t1, t1, 0x48
+1800000c4: 026282b3    	mul	t0, t0, t1
+1800000c8: 00003217    	auipc	tp, 0x3
+1800000cc: 08820213    	addi	tp, tp, 0x88
+1800000d0: 00520233    	add	tp, tp, t0
+1800000d4: 00008067    	ret
+
+00000001800000d8 <init_regs_all>:
+1800000d8: fff00293    	li	t0, -0x1
+1800000dc: 0002800b    	vx_tmc	t0
+1800000e0: fb5ff0ef    	jal	0x180000094 <init_regs>
+1800000e4: 0000000b    	vx_tmc	zero
+1800000e8: 00008067    	ret
+
+00000001800000ec <init_tls_all>:
+1800000ec: fff00293    	li	t0, -0x1
+1800000f0: 0002800b    	vx_tmc	t0
+1800000f4: 224000ef    	jal	0x180000318 <__init_tls>
+```

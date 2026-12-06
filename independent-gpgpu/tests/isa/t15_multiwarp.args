@@ -1,0 +1,5 @@
+# launch parameters for t15_multiwarp: two warps in one CTA
+ARGS="+ENTRY=0x10000 +KARGS=0x20000 +BLOCK_X=64 +BLOCK_Y=1 +BLOCK_Z=1 +GRID_X=1 +GRID_Y=1 +GRID_Z=1"
+GRID="1,1,1"
+BLOCK="64,1,1"
+DUMP_BYTES=512

@@ -1,0 +1,175 @@
+{
+  "_comment": "Encodings produced by the pinned llvm-vortex llvm-mc (LLVM 20.1.8, commit a0df07abbec2) with -triple=riscv64 -mattr=+a,+zacas -show-encoding. This file is the authority for the A-extension funct5 values used by rtl/common/gpu_pkg.sv and tools/refmodel/gpgpu_ref.py; scripts/check_amo_encodings.py verifies both against it.",
+  "source": "llvm-mc -triple=riscv64 -mattr=+a,+zacas -show-encoding",
+  "tool": "/home/build-local/tools/llvm-vortex/bin/llvm-mc (LLVM 20.1.8, vortexgpgpu/llvm @ a0df07abbec2)",
+  "instructions": [
+    {
+      "asm": "amoadd.d  t2, t1, (t5)",
+      "word": "0x006f33af",
+      "funct5": "00000",
+      "funct3": "011",
+      "op": "add",
+      "size": 8
+    },
+    {
+      "asm": "amoswap.d t2, t1, (t5)",
+      "word": "0x086f33af",
+      "funct5": "00001",
+      "funct3": "011",
+      "op": "swap",
+      "size": 8
+    },
+    {
+      "asm": "lr.d      t2, (t5)",
+      "word": "0x100f33af",
+      "funct5": "00010",
+      "funct3": "011",
+      "op": "lr",
+      "size": 8
+    },
+    {
+      "asm": "sc.d      t2, t1, (t5)",
+      "word": "0x186f33af",
+      "funct5": "00011",
+      "funct3": "011",
+      "op": "sc",
+      "size": 8
+    },
+    {
+      "asm": "amoxor.d  t2, t1, (t5)",
+      "word": "0x206f33af",
+      "funct5": "00100",
+      "funct3": "011",
+      "op": "xor",
+      "size": 8
+    },
+    {
+      "asm": "amocas.d  t2, t1, (t5)",
+      "word": "0x286f33af",
+      "funct5": "00101",
+      "funct3": "011",
+      "op": "cas",
+      "size": 8
+    },
+    {
+      "asm": "amoor.d   t2, t1, (t5)",
+      "word": "0x406f33af",
+      "funct5": "01000",
+      "funct3": "011",
+      "op": "or",
+      "size": 8
+    },
+    {
+      "asm": "amoand.d  t2, t1, (t5)",
+      "word": "0x606f33af",
+      "funct5": "01100",
+      "funct3": "011",
+      "op": "and",
+      "size": 8
+    },
+    {
+      "asm": "amomin.d  t2, t1, (t5)",
+      "word": "0x806f33af",
+      "funct5": "10000",
+      "funct3": "011",
+      "op": "min",
+      "size": 8
+    },
+    {
+      "asm": "amomax.d  t2, t1, (t5)",
+      "word": "0xa06f33af",
+      "funct5": "10100",
+      "funct3": "011",
+      "op": "max",
+      "size": 8
+    },
+    {
+      "asm": "amominu.d t2, t1, (t5)",
+      "word": "0xc06f33af",
+      "funct5": "11000",
+      "funct3": "011",
+      "op": "minu",
+      "size": 8
+    },
+    {
+      "asm": "amomaxu.d t2, t1, (t5)",
+      "word": "0xe06f33af",
+      "funct5": "11100",
+      "funct3": "011",
+      "op": "maxu",
+      "size": 8
+    },
+    {
+      "asm": "amoadd.w  t2, t1, (t5)",
+      "word": "0x006f23af",
+      "funct5": "00000",
+      "funct3": "010",
+      "op": "add",
+      "size": 4
+    },
+    {
+      "asm": "amoswap.w t2, t1, (t5)",
+      "word": "0x086f23af",
+      "funct5": "00001",
+      "funct3": "010",
+      "op": "swap",
+      "size": 4
+    },
+    {
+      "asm": "amoxor.w  t2, t1, (t5)",
+      "word": "0x206f23af",
+      "funct5": "00100",
+      "funct3": "010",
+      "op": "xor",
+      "size": 4
+    },
+    {
+      "asm": "amoor.w   t2, t1, (t5)",
+      "word": "0x406f23af",
+      "funct5": "01000",
+      "funct3": "010",
+      "op": "or",
+      "size": 4
+    },
+    {
+      "asm": "amoand.w  t2, t1, (t5)",
+      "word": "0x606f23af",
+      "funct5": "01100",
+      "funct3": "010",
+      "op": "and",
+      "size": 4
+    },
+    {
+      "asm": "amomin.w  t2, t1, (t5)",
+      "word": "0x806f23af",
+      "funct5": "10000",
+      "funct3": "010",
+      "op": "min",
+      "size": 4
+    },
+    {
+      "asm": "amomax.w  t2, t1, (t5)",
+      "word": "0xa06f23af",
+      "funct5": "10100",
+      "funct3": "010",
+      "op": "max",
+      "size": 4
+    },
+    {
+      "asm": "amominu.w t2, t1, (t5)",
+      "word": "0xc06f23af",
+      "funct5": "11000",
+      "funct3": "010",
+      "op": "minu",
+      "size": 4
+    },
+    {
+      "asm": "amomaxu.w t2, t1, (t5)",
+      "word": "0xe06f23af",
+      "funct5": "11100",
+      "funct3": "010",
+      "op": "maxu",
+      "size": 4
+    }
+  ]
+}

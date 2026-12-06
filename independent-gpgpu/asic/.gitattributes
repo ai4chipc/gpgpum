@@ -1,0 +1,3 @@
+# Keep shell scripts and makefiles LF-terminated so they work inside the
+# Linux container.
+* text=auto eol=lf

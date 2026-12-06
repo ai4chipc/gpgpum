@@ -1,0 +1,501 @@
+// Copyright (c) 2026 Independent GPGPU Project
+// Simulation testbench: behavioural memory model, DCR programming and launch.
+//
+// The testbench owns everything that is not part of the design under test:
+//   * a flat 16 MiB memory image loaded from a hex file
+//   * one-cycle responders for the instruction and data ports
+//   * atomic read-modify-write for MEM_ATTR_AMO requests
+//   * DCR programming, launch, timeout supervision and result dumping
+//
+// Plusargs:
+//   +IMAGE=<file>      memory image (32-bit words, @addr directives allowed)
+//   +DUMP_FILE=<file>  dump DUMP_BYTES bytes at DUMP_ADDR after the kernel ends
+//   +DUMP_ADDR=<hex>   default 0x30000
+//   +DUMP_BYTES=<dec>  default 256
+//   +MAX_CYCLES=<dec>  default 2000000
+//   +GRID_X= +GRID_Y= +GRID_Z=<dec>    grid dimensions, default 1,1,1
+//   +BLOCK_X= +BLOCK_Y= +BLOCK_Z=<dec> block dimensions, default 32,1,1
+//   +ENTRY=<hex>       kernel entry address, default 0x10000
+//   +KARGS=<hex>       kernel argument pointer, default 0x20000
+//   +LMEM=<dec>        local memory size per CTA, default 0
+//   +TRACE_MEM         print every memory transaction
+//   +TRACE_ISSUE       print every issued instruction
+//   +TRACE_CTRL        print every applied control record and the warp state
+//   +TRACE_FU          print every packet accepted by a functional unit
+//   +TRACE_WB          print every register-file write
+//   +TRACE_RF          print the collector pipeline and register-file reads
+`timescale 1ns/1ps
+
+module gpu_tb;
+  import gpu_pkg::*;
+  import gpu_config_pkg::*;
+
+  // -------------------------------------------------------------------------
+  // parameters
+  // -------------------------------------------------------------------------
+  localparam int MEM_WORDS  = 1 << 22;          // 16 MiB, 32-bit words
+  localparam int BEAT_WORDS = MEM_BEAT_BYTES / 4;
+  localparam int MEM_BYTES  = MEM_WORDS * 4;
+
+  // DCR addresses -- must match rtl/control/gpu_cmdproc.sv
+  localparam logic [11:0] DCR_STARTUP_ADDR_LO = 12'h010;
+  localparam logic [11:0] DCR_STARTUP_ADDR_HI = 12'h011;
+  localparam logic [11:0] DCR_KERNEL_ENTRY_LO = 12'h012;
+  localparam logic [11:0] DCR_KERNEL_ENTRY_HI = 12'h013;
+  localparam logic [11:0] DCR_STARTUP_ARG_LO  = 12'h014;
+  localparam logic [11:0] DCR_STARTUP_ARG_HI  = 12'h015;
+  localparam logic [11:0] DCR_BLOCK_DIM_X     = 12'h016;
+  localparam logic [11:0] DCR_BLOCK_DIM_Y     = 12'h017;
+  localparam logic [11:0] DCR_BLOCK_DIM_Z     = 12'h018;
+  localparam logic [11:0] DCR_GRID_DIM_X      = 12'h019;
+  localparam logic [11:0] DCR_GRID_DIM_Y      = 12'h01A;
+  localparam logic [11:0] DCR_GRID_DIM_Z      = 12'h01B;
+  localparam logic [11:0] DCR_LMEM_SIZE       = 12'h01C;
+  localparam logic [11:0] DCR_BLOCK_SIZE      = 12'h01D;
+
+  // -------------------------------------------------------------------------
+  // clock and reset
+  // -------------------------------------------------------------------------
+  logic clk   = 1'b0;
+  logic rst_n = 1'b0;
+  always #5 clk = ~clk;
+
+  // -------------------------------------------------------------------------
+  // DUT
+  // -------------------------------------------------------------------------
+  logic [CORE_W-1:0] core_id = '0;
+
+  logic        dcr_valid = 1'b0;
+  logic        dcr_ready;
+  logic [11:0] dcr_addr  = '0;
+  logic [31:0] dcr_data  = '0;
+
+  logic        launch_valid = 1'b0;
+  logic        launch_ready;
+  logic        busy;
+  logic [31:0] cta_done_count;
+
+  mem_req_t    ifetch_req;
+  logic        ifetch_req_ready;
+  mem_rsp_t    ifetch_rsp;
+  logic        ifetch_rsp_ready;
+
+  mem_req_t    dmem_req;
+  logic        dmem_req_ready;
+  mem_rsp_t    dmem_rsp;
+  logic        dmem_rsp_ready;
+
+  logic        halted;
+  logic [31:0] err_code, err_pc, err_instr;
+  logic [63:0] mcycle, minstret;
+
+  gpu_top dut (
+    .clk(clk), .rst_n(rst_n), .core_id(core_id),
+    .dcr_valid(dcr_valid), .dcr_ready(dcr_ready), .dcr_addr(dcr_addr), .dcr_data(dcr_data),
+    .launch_valid(launch_valid), .launch_ready(launch_ready),
+    .busy(busy), .cta_done_count(cta_done_count),
+    .ifetch_req(ifetch_req), .ifetch_req_ready(ifetch_req_ready),
+    .ifetch_rsp(ifetch_rsp), .ifetch_rsp_ready(ifetch_rsp_ready),
+    .dmem_req(dmem_req), .dmem_req_ready(dmem_req_ready),
+    .dmem_rsp(dmem_rsp), .dmem_rsp_ready(dmem_rsp_ready),
+    .halted(halted), .err_code(err_code), .err_pc(err_pc), .err_instr(err_instr),
+    .mcycle(mcycle), .minstret(minstret)
+  );
+
+  // -------------------------------------------------------------------------
+  // memory image
+  // -------------------------------------------------------------------------
+  logic [31:0] mem [0:MEM_WORDS-1];
+
+  function automatic logic [MEM_DATA_WIDTH-1:0] mem_read_beat(input logic [MEM_ADDR_WIDTH-1:0] addr);
+    logic [MEM_DATA_WIDTH-1:0] d;
+    int unsigned widx;
+    d = '0;
+    for (int w = 0; w < BEAT_WORDS; w++) begin
+      widx = (int'(addr) >> 2) + w;
+      if (widx < MEM_WORDS) d[w*32 +: 32] = mem[widx];
+    end
+    return d;
+  endfunction
+
+  task automatic mem_write_beat(
+      input logic [MEM_ADDR_WIDTH-1:0]  addr,
+      input logic [MEM_DATA_WIDTH-1:0]  data,
+      input logic [MEM_BEAT_BYTES-1:0]  be);
+    int unsigned widx;
+    for (int b = 0; b < MEM_BEAT_BYTES; b++) begin
+      if (be[b]) begin
+        widx = (int'(addr) >> 2) + (b >> 2);
+        if (widx < MEM_WORDS) mem[widx][(b & 3)*8 +: 8] = data[b*8 +: 8];
+      end
+    end
+  endtask
+
+  // atomic read-modify-write; returns the beat as it was before the update
+  function automatic logic [MEM_DATA_WIDTH-1:0] mem_amo(
+      input logic [MEM_ADDR_WIDTH-1:0]  addr,
+      input logic [MEM_DATA_WIDTH-1:0]  wdata,
+      input logic [MEM_BEAT_BYTES-1:0]  be,
+      input logic [4:0]                 amo_op,
+      input logic [63:0]                data2,
+      input logic                       do_write);
+    logic [MEM_DATA_WIDTH-1:0] old;
+    logic [MEM_DATA_WIDTH-1:0] orig;
+    logic [63:0] old_v;
+    logic [63:0] new_v;
+    logic [63:0] res_v;
+    logic [63:0] old_s;
+    logic [63:0] new_s;
+    int off;
+    int size;
+    orig = mem_read_beat(addr);
+    old  = orig;
+    off  = 0;
+    size = 0;
+    for (int b = 0; b < MEM_BEAT_BYTES; b++) begin
+      if (be[b]) begin
+        if (size == 0) off = b;
+        size++;
+      end
+    end
+    if (size == 0) return orig;
+    old_v = '0;
+    new_v = '0;
+    for (int b = 0; b < size; b++) begin
+      old_v[b*8 +: 8] = old[(off+b)*8 +: 8];
+      new_v[b*8 +: 8] = wdata[(off+b)*8 +: 8];
+    end
+    if (size == 4) begin
+      old_s = {{32{old_v[31]}}, old_v[31:0]};
+      new_s = {{32{new_v[31]}}, new_v[31:0]};
+    end else begin
+      old_s = old_v;
+      new_s = new_v;
+    end
+    res_v = old_v;
+    case (amo_op)
+      AMO_ADD:  res_v = old_v + new_v;
+      AMO_SWAP: res_v = new_v;
+      AMO_XOR:  res_v = old_v ^ new_v;
+      AMO_AND:  res_v = old_v & new_v;
+      AMO_OR:   res_v = old_v | new_v;
+      AMO_MIN:  res_v = (old_s < new_s) ? old_v : new_v;
+      AMO_MAX:  res_v = (old_s > new_s) ? old_v : new_v;
+      AMO_MINU: res_v = (old_v < new_v) ? old_v : new_v;
+      AMO_MAXU: res_v = (old_v > new_v) ? old_v : new_v;
+      AMO_CAS:  res_v = (old_v == data2) ? new_v : old_v;
+      AMO_LR:   res_v = old_v;
+      AMO_SC:   res_v = new_v;
+      default:  res_v = old_v;
+    endcase
+    if (do_write) begin
+      int unsigned widx;
+      for (int b = 0; b < size; b++) old[(off+b)*8 +: 8] = res_v[b*8 +: 8];
+      for (int b = 0; b < MEM_BEAT_BYTES; b++) begin
+        if (be[b]) begin
+          widx = (int'(addr) >> 2) + (b >> 2);
+          if (widx < MEM_WORDS) mem[widx][(b & 3)*8 +: 8] = old[b*8 +: 8];
+        end
+      end
+    end
+    return orig;
+  endfunction
+
+  // -------------------------------------------------------------------------
+  // instruction port responder (one-cycle latency, one request in flight)
+  // -------------------------------------------------------------------------
+  logic        trace_mem = 1'b0;
+  logic        trace_issue = 1'b0;
+  logic        trace_ctrl = 1'b0;
+  logic        trace_fu = 1'b0;
+  logic        trace_wb = 1'b0;
+  logic        trace_rf = 1'b0;
+  int unsigned mem_errors = 0;
+
+  assign ifetch_req_ready = 1'b1;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      ifetch_rsp <= '0;
+    end else begin
+      ifetch_rsp <= '0;
+      if (ifetch_req.valid && ifetch_req_ready) begin
+        ifetch_rsp.valid <= 1'b1;
+        ifetch_rsp.warp  <= ifetch_req.warp;
+        ifetch_rsp.tag   <= ifetch_req.tag;
+        ifetch_rsp.error <= 1'b0;
+        ifetch_rsp.data  <= mem_read_beat(ifetch_req.addr);
+        if (trace_mem)
+          $display("[%0t] IFETCH  addr=%h warp=%0d", $time, ifetch_req.addr, ifetch_req.warp);
+      end
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // data port responder
+  // -------------------------------------------------------------------------
+  assign dmem_req_ready = 1'b1;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      dmem_rsp <= '0;
+    end else begin
+      dmem_rsp <= '0;
+      if (dmem_req.valid && dmem_req_ready) begin
+        dmem_rsp.valid <= 1'b1;
+        dmem_rsp.warp  <= dmem_req.warp;
+        dmem_rsp.tag   <= dmem_req.tag;
+        dmem_rsp.error <= 1'b0;
+        if (int'(dmem_req.addr) >= MEM_BYTES) begin
+          mem_errors++;
+          dmem_rsp.error <= 1'b1;
+          dmem_rsp.data  <= '0;
+          $display("[%0t] ERROR: data access outside the image, addr=%h", $time, dmem_req.addr);
+        end else if (dmem_req.attr == MEM_ATTR_AMO) begin
+          dmem_rsp.data <= mem_amo(dmem_req.addr, dmem_req.data, dmem_req.be,
+                                   dmem_req.amo_op, dmem_req.data2, dmem_req.write);
+        end else if (dmem_req.write) begin
+          mem_write_beat(dmem_req.addr, dmem_req.data, dmem_req.be);
+          dmem_rsp.data <= '0;
+        end else begin
+          dmem_rsp.data <= mem_read_beat(dmem_req.addr);
+        end
+        if (trace_mem)
+          $display("[%0t] DMEM    addr=%h wr=%0d be=%h attr=%0d amo=%0d warp=%0d tag=%0d",
+                   $time, dmem_req.addr, dmem_req.write, dmem_req.be, dmem_req.attr,
+                   dmem_req.amo_op, dmem_req.warp, dmem_req.tag);
+      end
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // stimulus
+  // -------------------------------------------------------------------------
+  string       image_file;
+  string       dump_file;
+  int unsigned dump_addr;
+  int unsigned dump_bytes;
+  int unsigned max_cycles;
+  int unsigned grid_x, grid_y, grid_z;
+  int unsigned block_x, block_y, block_z;
+  int unsigned entry_addr;
+  int unsigned kargs_addr;
+  int unsigned lmem_size;
+  int unsigned cycles;
+  int          dump_words;
+  int          fd;
+
+  task automatic dcr_write(input logic [11:0] a, input logic [31:0] d);
+    @(posedge clk);
+    #1;
+    dcr_addr  = a;
+    dcr_data  = d;
+    dcr_valid = 1'b1;
+    @(posedge clk);
+    #1;
+    dcr_valid = 1'b0;
+  endtask
+
+  initial begin
+    image_file = "image.hex";
+    dump_file  = "";
+    dump_addr  = 32'h0003_0000;
+    dump_bytes = 256;
+    max_cycles = 2000000;
+    grid_x  = 1; grid_y  = 1; grid_z  = 1;
+    block_x = 32; block_y = 1; block_z = 1;
+    entry_addr = 32'h0001_0000;
+    kargs_addr = 32'h0002_0000;
+    lmem_size  = 0;
+
+    if ($value$plusargs("IMAGE=%s", image_file)) begin end
+    if ($value$plusargs("DUMP_FILE=%s", dump_file)) begin end
+    if ($value$plusargs("DUMP_ADDR=%h", dump_addr)) begin end
+    if ($value$plusargs("DUMP_BYTES=%d", dump_bytes)) begin end
+    if ($value$plusargs("MAX_CYCLES=%d", max_cycles)) begin end
+    if ($value$plusargs("GRID_X=%d", grid_x)) begin end
+    if ($value$plusargs("GRID_Y=%d", grid_y)) begin end
+    if ($value$plusargs("GRID_Z=%d", grid_z)) begin end
+    if ($value$plusargs("BLOCK_X=%d", block_x)) begin end
+    if ($value$plusargs("BLOCK_Y=%d", block_y)) begin end
+    if ($value$plusargs("BLOCK_Z=%d", block_z)) begin end
+    if ($value$plusargs("ENTRY=%h", entry_addr)) begin end
+    if ($value$plusargs("KARGS=%h", kargs_addr)) begin end
+    if ($value$plusargs("LMEM=%d", lmem_size)) begin end
+    if ($test$plusargs("TRACE_MEM")) trace_mem = 1'b1;
+    if ($test$plusargs("TRACE_ISSUE")) trace_issue = 1'b1;
+    if ($test$plusargs("TRACE_CTRL")) trace_ctrl = 1'b1;
+    if ($test$plusargs("TRACE_FU")) trace_fu = 1'b1;
+    if ($test$plusargs("TRACE_WB")) trace_wb = 1'b1;
+    if ($test$plusargs("TRACE_RF")) trace_rf = 1'b1;
+
+    for (int i = 0; i < MEM_WORDS; i++) mem[i] = 32'd0;
+    $readmemh(image_file, mem);
+    $display("[tb] image=%s entry=%h kargs=%h grid=%0d,%0d,%0d block=%0d,%0d,%0d",
+             image_file, entry_addr, kargs_addr, grid_x, grid_y, grid_z,
+             block_x, block_y, block_z);
+
+    // reset
+    repeat (4) @(posedge clk);
+    #1 rst_n = 1'b1;
+    repeat (4) @(posedge clk);
+
+    // program the device control registers
+    dcr_write(DCR_STARTUP_ADDR_LO, entry_addr);
+    dcr_write(DCR_STARTUP_ADDR_HI, 32'd0);
+    dcr_write(DCR_KERNEL_ENTRY_LO, entry_addr);
+    dcr_write(DCR_KERNEL_ENTRY_HI, 32'd0);
+    dcr_write(DCR_STARTUP_ARG_LO,  kargs_addr);
+    dcr_write(DCR_STARTUP_ARG_HI,  32'd0);
+    dcr_write(DCR_BLOCK_DIM_X,     block_x);
+    dcr_write(DCR_BLOCK_DIM_Y,     block_y);
+    dcr_write(DCR_BLOCK_DIM_Z,     block_z);
+    dcr_write(DCR_GRID_DIM_X,      grid_x);
+    dcr_write(DCR_GRID_DIM_Y,      grid_y);
+    dcr_write(DCR_GRID_DIM_Z,      grid_z);
+    dcr_write(DCR_LMEM_SIZE,       lmem_size);
+    dcr_write(DCR_BLOCK_SIZE,      32'd0);
+
+    // launch
+    @(posedge clk);
+    #1;
+    launch_valid = 1'b1;
+    @(posedge clk);
+    #1;
+    launch_valid = 1'b0;
+
+    // wait for completion, an error or the timeout
+    cycles = 0;
+    while (busy && !halted && (cycles < max_cycles)) begin
+      @(posedge clk);
+      cycles++;
+    end
+    repeat (8) @(posedge clk);
+
+    // dump the result window
+    if (dump_file != "") begin
+      fd = $fopen(dump_file, "w");
+      if (fd == 0) begin
+        $display("[tb] ERROR: cannot open dump file %s", dump_file);
+      end else begin
+        dump_words = int'(dump_bytes / 4);
+        for (int i = 0; i < dump_words; i++)
+          $fdisplay(fd, "%08x", mem[(dump_addr >> 2) + i]);
+        $fclose(fd);
+      end
+    end
+
+    $display("TB_RESULT cycles=%0d busy=%0d halted=%0d err_code=%0d err_pc=%h err_instr=%h cta_done=%0d minstret=%0d mem_errors=%0d",
+             cycles, busy, halted, err_code, err_pc, err_instr, cta_done_count, minstret, mem_errors);
+    if (halted) begin
+      $display("TB_FAIL halted: err_code=%0d pc=%h instr=%h", err_code, err_pc, err_instr);
+      $finish(1);
+    end else if (busy) begin
+      $display("TB_FAIL timeout after %0d cycles", cycles);
+      $finish(1);
+    end else begin
+      $display("TB_PASS");
+      $finish(0);
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // optional instruction trace (hierarchical reference into the core)
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (trace_issue && rst_n && dut.u_core.issue_fire) begin
+      $display("[%0t] ISSUE warp=%0d pc=%h instr=%h ctrl=%0d",
+               $time, dut.u_core.issue_warp,
+               dut.u_core.ibuf_pc[int'(dut.u_core.issue_warp)*32 +: 32],
+               dut.u_core.ibuf_instr[int'(dut.u_core.issue_warp)*32 +: 32],
+               dut.u_core.issue_needs_ctrl);
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // optional control-record trace
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (trace_ctrl && rst_n) begin
+      if (dut.u_core.ts_upd_valid)
+        $display("[%0t] APPLY  warp=%0d kind=%0d mask=%h pc=%h",
+                 $time, dut.u_core.cq_out.warp, dut.u_core.cq_out.kind,
+                 dut.u_core.cq_out.mask, dut.u_core.cq_out.pc);
+      $display("[%0t] STATE  active=%b waiting=%b ctrl_pending=%b halted=%0d",
+               $time, dut.u_core.ts_active, dut.u_core.ts_waiting,
+               dut.u_core.ctrl_pending_q, dut.u_core.halted);
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // optional functional-unit packet trace
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (trace_fu && rst_n) begin
+      for (int i = 0; i < 8; i++) begin
+        pkt_t p;
+        p = dut.u_core.fu_pkt[i];
+        if (dut.u_core.pkt_valid[i] && dut.u_core.pkt_ready[i]) begin
+          $display("[%0t] FUPKT fu=%0d warp=%0d slice=%0d lmask=%b op=%0d op32=%0d rd=%0d tag=%0d first=%0d last=%0d s1=%h|%h|%h|%h s2=%h|%h|%h|%h",
+                   $time, i, p.warp, p.slice, p.lmask, p.op, p.op32, p.rd, p.tag,
+                   p.first, p.last,
+                   p.src1[0*XLEN +: XLEN], p.src1[1*XLEN +: XLEN],
+                   p.src1[2*XLEN +: XLEN], p.src1[3*XLEN +: XLEN],
+                   p.src2[0*XLEN +: XLEN], p.src2[1*XLEN +: XLEN],
+                   p.src2[2*XLEN +: XLEN], p.src2[3*XLEN +: XLEN]);
+        end
+      end
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // optional register-file writeback trace
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (trace_wb && rst_n && dut.u_core.rf_wen) begin
+      $display("[%0t] RFWB warp=%0d slice=%0d reg=%0d lmask=%b data=%h|%h|%h|%h",
+               $time, dut.u_core.rf_wwarp, dut.u_core.rf_wslice, dut.u_core.rf_wreg,
+               dut.u_core.rf_wlmask,
+               dut.u_core.rf_wdata[0*XLEN +: XLEN], dut.u_core.rf_wdata[1*XLEN +: XLEN],
+               dut.u_core.rf_wdata[2*XLEN +: XLEN], dut.u_core.rf_wdata[3*XLEN +: XLEN]);
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // optional collector pipeline / register-file read trace
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (trace_rf && rst_n && (dut.u_core.u_issue.u_oc.cur_valid ||
+                              dut.u_core.u_issue.u_oc.a_valid  ||
+                              dut.u_core.u_issue.u_oc.b_valid)) begin
+      $display("[%0t] OC cur_v=%b cur_sl=%0d inow=%b ren=%b rd_sl=%0d reg0=%0d reg1=%0d rdata=%h|%h|%h|%h a_v=%b a_sl=%0d a_rdy=%b b_v=%b",
+               $time,
+               dut.u_core.u_issue.u_oc.cur_valid,
+               dut.u_core.u_issue.u_oc.cur_slice,
+               dut.u_core.u_issue.u_oc.issue_now,
+               dut.u_core.rf_ren,
+               dut.u_core.rf_slice[2:0],
+               dut.u_core.rf_reg[4:0],
+               dut.u_core.rf_reg[9:5],
+               dut.u_core.rf_rdata[0*XLEN +: XLEN],
+               dut.u_core.rf_rdata[1*XLEN +: XLEN],
+               dut.u_core.rf_rdata[2*XLEN +: XLEN],
+               dut.u_core.rf_rdata[3*XLEN +: XLEN],
+               dut.u_core.u_issue.u_oc.a_valid,
+               dut.u_core.u_issue.u_oc.a_slice,
+               dut.u_core.u_issue.u_oc.a_ready,
+               dut.u_core.u_issue.u_oc.b_valid);
+    end
+  end
+
+  // -------------------------------------------------------------------------
+  // watchdog on the error outputs
+  // -------------------------------------------------------------------------
+  always @(posedge clk) begin
+    if (rst_n && halted) begin
+      $display("[%0t] CORE HALTED err_code=%0d err_pc=%h err_instr=%h",
+               $time, err_code, err_pc, err_instr);
+    end
+  end
+
+endmodule

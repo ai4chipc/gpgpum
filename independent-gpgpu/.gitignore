@@ -1,0 +1,9 @@
+third_party/
+logs/
+build/
+*.vcd
+*.fst
+*.o
+*.a
+*.so
+__pycache__/

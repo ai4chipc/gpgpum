@@ -1,0 +1,3 @@
+# build artefacts of the Verilator smoke test
+build/
+obj_dir/

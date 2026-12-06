@@ -1,0 +1,972 @@
+{
+  "contract_version": "1.0.0",
+  "generated_by": "Specification Agent",
+  "target": {
+    "xlen": 64,
+    "march": "rv64imafd",
+    "mabi": "lp64d",
+    "llvm_target_feature": "+xvortex",
+    "notes": "march/mabi from vortex sw/kernel/Makefile:5; target feature from sw/kernel/Makefile:16; feature name FeatureVendorXVortex in RISCVFeatures.td:1181-1187"
+  },
+  "base_extensions": {
+    "implemented": [
+      "I",
+      "M",
+      "A",
+      "F",
+      "D",
+      "Zicsr",
+      "Zifencei"
+    ],
+    "recommended_optional": [
+      "C"
+    ],
+    "not_implemented": [
+      "Zicond",
+      "Zacas",
+      "Zb*",
+      "V",
+      "Zvbb",
+      "Zfh",
+      "Zicbo",
+      "Zimop",
+      "S",
+      "H",
+      "PML",
+      "Svinval",
+      "Zicfilp",
+      "Zicntr"
+    ],
+    "unsupported_behaviour": {
+      "compile_time": "hard error from the compiler adapter; -march must not be widened silently",
+      "run_time": "fatal illegal instruction trap (mcause=2); never a NOP"
+    }
+  },
+  "opcodes": {
+    "CUSTOM0": "0x0B",
+    "CUSTOM1": "0x2B",
+    "CUSTOM2": "0x5B",
+    "CUSTOM3": "0x7B"
+  },
+  "field_layout": {
+    "R": {
+      "funct7": [
+        31,
+        25
+      ],
+      "rs2": [
+        24,
+        20
+      ],
+      "rs1": [
+        19,
+        15
+      ],
+      "funct3": [
+        14,
+        12
+      ],
+      "rd": [
+        11,
+        7
+      ],
+      "opcode": [
+        6,
+        0
+      ]
+    },
+    "R4": {
+      "rs3": [
+        31,
+        27
+      ],
+      "funct2": [
+        26,
+        25
+      ],
+      "rs2": [
+        24,
+        20
+      ],
+      "rs1": [
+        19,
+        15
+      ],
+      "funct3": [
+        14,
+        12
+      ],
+      "rd": [
+        11,
+        7
+      ],
+      "opcode": [
+        6,
+        0
+      ]
+    },
+    "source": "GNU as .insn semantics (sourceware RISC-V Formats), cross-checked against RISCVInstrInfoVX.td"
+  },
+  "instructions": [
+    {
+      "name": "vx_tmc",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 0,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "GPR holding the 32-bit thread mask",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:114-116",
+      "notes": "rs1 is a REGISTER INDEX; the 32-bit logical thread mask is the VALUE of that register (RISCVInstrInfoVX.td declares (ins GPR:$rs1), and llvm-mc encodes vx_tmc x5 with rs1=5). vx_tmc x0 installs the value of x0, which is 0, and disables all threads."
+    },
+    {
+      "name": "vx_tmc_zero",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 0,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "x0",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:119-121",
+      "notes": "alias of vx_tmc with mask 0"
+    },
+    {
+      "name": "vx_pred",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 5,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "condition",
+      "rs2": "thread_mask",
+      "required": true,
+      "source": "vx_intrinsics.h:132-134",
+      "notes": "distinguished from vx_pred_n by rd=x0"
+    },
+    {
+      "name": "vx_pred_n",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 5,
+      "funct7": 0,
+      "rd": "x1",
+      "rs1": "condition",
+      "rs2": "thread_mask",
+      "required": true,
+      "source": "vx_intrinsics.h:137-139",
+      "notes": "distinguished from vx_pred by rd=x1"
+    },
+    {
+      "name": "vx_wspawn",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 1,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "num_warps",
+      "rs2": "func_ptr",
+      "required": true,
+      "source": "vx_intrinsics.h:143-145",
+      "notes": "num_warps=1 and func_ptr=0 is the warp-join"
+    },
+    {
+      "name": "vx_split",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 2,
+      "funct7": 0,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:148-152",
+      "notes": "distinguished from vx_split_n by rs2=x0"
+    },
+    {
+      "name": "vx_split_n",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 2,
+      "funct7": 0,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x1",
+      "required": true,
+      "source": "vx_intrinsics.h:155-159",
+      "notes": "distinguished from vx_split by rs2=x1"
+    },
+    {
+      "name": "vx_join",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 3,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "stack_ptr",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:162-164",
+      "notes": "rs1 is the token returned by the matching vx_split"
+    },
+    {
+      "name": "vx_barrier",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 4,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "barrier_id",
+      "rs2": "num_warps",
+      "required": true,
+      "source": "vx_intrinsics.h:167-169",
+      "notes": "barrier_id packs {id[31:8], cta_id[7:0]}"
+    },
+    {
+      "name": "vx_barrier_arrive",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 6,
+      "funct7": 0,
+      "rd": "phase",
+      "rs1": "barrier_id",
+      "rs2": "num_warps",
+      "required": true,
+      "source": "vx_intrinsics.h:568-574",
+      "notes": "rd!=x0 marks arrive; rs2 carries num_warps"
+    },
+    {
+      "name": "vx_barrier_wait",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 6,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "barrier_id",
+      "rs2": "phase",
+      "required": true,
+      "source": "vx_intrinsics.h:579-583",
+      "notes": "rd=x0 marks wait; rs2 carries the phase bit"
+    },
+    {
+      "name": "vx_barrier_expect_tx",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 6,
+      "funct7": 0,
+      "rd": "discard",
+      "rs1": "barrier_id",
+      "rs2": "count|0x80000000",
+      "required": false,
+      "source": "vx_intrinsics.h:596-603",
+      "notes": "rs2[31]=1 flags expect-tx; rd!=x0 required"
+    },
+    {
+      "name": "vx_wsync",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 7,
+      "funct7": 0,
+      "rd": "x0",
+      "rs1": "x0",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:244-245",
+      "notes": "drain the warp pipeline"
+    },
+    {
+      "name": "vx_vote_all",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 0,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:382-386",
+      "notes": "1 if every active lane predicate is true"
+    },
+    {
+      "name": "vx_vote_any",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 1,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:389-393",
+      "notes": "1 if any active lane predicate is true"
+    },
+    {
+      "name": "vx_vote_uni",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 2,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:396-400",
+      "notes": "1 if the predicate is uniform across active lanes"
+    },
+    {
+      "name": "vx_vote_ballot",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 3,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "predicate",
+      "rs2": "x0",
+      "required": true,
+      "source": "vx_intrinsics.h:403-407",
+      "notes": "bit i set iff lane i predicate is true"
+    },
+    {
+      "name": "vx_shfl_up",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 4,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "value",
+      "rs2": "bc",
+      "required": true,
+      "source": "vx_intrinsics.h:410-415",
+      "notes": "bc = mask<<12 | cval<<6 | bval"
+    },
+    {
+      "name": "vx_shfl_down",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 5,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "value",
+      "rs2": "bc",
+      "required": true,
+      "source": "vx_intrinsics.h:418-423",
+      "notes": "bc = mask<<12 | cval<<6 | bval"
+    },
+    {
+      "name": "vx_shfl_bfly",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 6,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "value",
+      "rs2": "bc",
+      "required": false,
+      "source": "vx_intrinsics.h:436-441",
+      "notes": "bc = mask<<12 | cval<<6 | bval"
+    },
+    {
+      "name": "vx_shfl_idx",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 7,
+      "funct7": 1,
+      "rd": "ret",
+      "rs1": "value",
+      "rs2": "bc",
+      "required": true,
+      "source": "vx_intrinsics.h:444-449",
+      "notes": "bc = mask<<12 | cval<<6 | bval"
+    },
+    {
+      "name": "vx_packlb_f",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 1,
+      "funct7": 4,
+      "rd": "fd",
+      "rs1": "base",
+      "rs2": "stride",
+      "required": false,
+      "source": "vx_intrinsics.h:617-623",
+      "notes": "packs 4 bytes into one fp register bit container"
+    },
+    {
+      "name": "vx_packlh_f",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 2,
+      "funct7": 4,
+      "rd": "fd",
+      "rs1": "base",
+      "rs2": "stride",
+      "required": false,
+      "source": "vx_intrinsics.h:631-637",
+      "notes": "packs 2 halfwords into one fp register bit container"
+    },
+    {
+      "name": "vx_rast",
+      "format": "R",
+      "opcode": "0x0B",
+      "funct3": 0,
+      "funct7": 1,
+      "rd": "rd",
+      "rs1": "x0",
+      "rs2": "x0",
+      "required": false,
+      "source": "RISCVInstrInfoVX.td:43-46",
+      "notes": "graphics only, out of scope"
+    },
+    {
+      "name": "vx_wgather",
+      "format": "R4",
+      "opcode": "0x2B",
+      "funct3": 0,
+      "funct7": null,
+      "funct2": "src_lane(0..3)",
+      "rd": "rd",
+      "rs1": "v1",
+      "rs2": "v2",
+      "rs3": "v3",
+      "required": false,
+      "source": "vx_intrinsics.h:519-541",
+      "notes": "writes every non-source lane of rd; rd must be x31 (or x30 for a second packed operand). NOT DECODED in this revision: src_lane=0 collides with the graphics vx_tex, which the toolchain does emit, so the whole CUSTOM1 opcode raises an unsupported-instruction error rather than silently executing a 4x4 transpose. See docs/analysis/vx_decode_conformance.md"
+    },
+    {
+      "name": "vx_tex",
+      "format": "R4",
+      "opcode": "0x2B",
+      "funct3": 0,
+      "funct7": null,
+      "funct2": 0,
+      "rd": "rd",
+      "rs1": "rs1",
+      "rs2": "rs2",
+      "rs3": "rs3",
+      "required": false,
+      "source": "RISCVInstrInfoVX.td:48",
+      "notes": "graphics only, out of scope"
+    },
+    {
+      "name": "vx_rop",
+      "format": "R4",
+      "opcode": "0x2B",
+      "funct3": 1,
+      "funct7": null,
+      "funct2": 0,
+      "rd": "x0",
+      "rs1": "rs1",
+      "rs2": "rs2",
+      "rs3": "rs3",
+      "required": false,
+      "source": "RISCVInstrInfoVX.td:50-52",
+      "notes": "graphics only, out of scope"
+    }
+  ],
+  "shuffle_bc_layout": {
+    "bval": [
+      5,
+      0
+    ],
+    "cval": [
+      11,
+      6
+    ],
+    "mask": [
+      17,
+      12
+    ],
+    "formula": "bc = (mask << 12) | (cval << 6) | bval",
+    "quad_cval": 3,
+    "quad_mask": "0x3c"
+  },
+  "csrs": {
+    "0xCC0": {
+      "name": "VX_CSR_THREAD_ID",
+      "desc": "logical thread id in warp (0..31)",
+      "access": "ro"
+    },
+    "0xCC1": {
+      "name": "VX_CSR_WARP_ID",
+      "desc": "warp id in core",
+      "access": "ro"
+    },
+    "0xCC2": {
+      "name": "VX_CSR_CORE_ID",
+      "desc": "core id",
+      "access": "ro"
+    },
+    "0xCC3": {
+      "name": "VX_CSR_ACTIVE_WARPS",
+      "desc": "bitmask of active warps in core",
+      "access": "ro"
+    },
+    "0xCC4": {
+      "name": "VX_CSR_ACTIVE_THREADS",
+      "desc": "bitmask of active threads in warp",
+      "access": "ro"
+    },
+    "0xCD0": {
+      "name": "VX_CSR_CTA_ID",
+      "desc": "local CTA index",
+      "access": "ro"
+    },
+    "0xCD1": {
+      "name": "VX_CSR_CTA_RANK",
+      "desc": "warp index in CTA",
+      "access": "ro"
+    },
+    "0xCD2": {
+      "name": "VX_CSR_CTA_SIZE",
+      "desc": "warp count in CTA",
+      "access": "ro"
+    },
+    "0xCD3": {
+      "name": "VX_CSR_CTA_THREAD_ID_X",
+      "desc": "threadIdx.x",
+      "access": "ro"
+    },
+    "0xCD4": {
+      "name": "VX_CSR_CTA_THREAD_ID_Y",
+      "desc": "threadIdx.y",
+      "access": "ro"
+    },
+    "0xCD5": {
+      "name": "VX_CSR_CTA_THREAD_ID_Z",
+      "desc": "threadIdx.z",
+      "access": "ro"
+    },
+    "0xCD6": {
+      "name": "VX_CSR_CTA_BLOCK_ID_X",
+      "desc": "blockIdx.x",
+      "access": "ro"
+    },
+    "0xCD7": {
+      "name": "VX_CSR_CTA_BLOCK_ID_Y",
+      "desc": "blockIdx.y",
+      "access": "ro"
+    },
+    "0xCD8": {
+      "name": "VX_CSR_CTA_BLOCK_ID_Z",
+      "desc": "blockIdx.z",
+      "access": "ro"
+    },
+    "0xCD9": {
+      "name": "VX_CSR_CTA_BLOCK_DIM_X",
+      "desc": "blockDim.x",
+      "access": "ro"
+    },
+    "0xCDA": {
+      "name": "VX_CSR_CTA_BLOCK_DIM_Y",
+      "desc": "blockDim.y",
+      "access": "ro"
+    },
+    "0xCDB": {
+      "name": "VX_CSR_CTA_BLOCK_DIM_Z",
+      "desc": "blockDim.z",
+      "access": "ro"
+    },
+    "0xCDC": {
+      "name": "VX_CSR_CTA_GRID_DIM_X",
+      "desc": "gridDim.x",
+      "access": "ro"
+    },
+    "0xCDD": {
+      "name": "VX_CSR_CTA_GRID_DIM_Y",
+      "desc": "gridDim.y",
+      "access": "ro"
+    },
+    "0xCDE": {
+      "name": "VX_CSR_CTA_GRID_DIM_Z",
+      "desc": "gridDim.z",
+      "access": "ro"
+    },
+    "0xCDF": {
+      "name": "VX_CSR_CTA_LMEM_ADDR",
+      "desc": "base of this CTA local memory",
+      "access": "ro"
+    },
+    "0xCE0": {
+      "name": "VX_CSR_CTA_CLUSTER_SIZE",
+      "desc": "CTAs in this CTA cluster",
+      "access": "ro"
+    },
+    "0xCE1": {
+      "name": "VX_CSR_CTA_ENTRY",
+      "desc": "kernel entry PC supplied per CTA by the KMU",
+      "access": "ro"
+    },
+    "0xFC0": {
+      "name": "VX_CSR_NUM_THREADS",
+      "desc": "logical threads per warp (32)",
+      "access": "ro"
+    },
+    "0xFC1": {
+      "name": "VX_CSR_NUM_WARPS",
+      "desc": "warps per core",
+      "access": "ro"
+    },
+    "0xFC2": {
+      "name": "VX_CSR_NUM_CORES",
+      "desc": "cores in device",
+      "access": "ro"
+    },
+    "0xFC3": {
+      "name": "VX_CSR_LOCAL_MEM_BASE",
+      "desc": "base of local (shared) memory window",
+      "access": "ro"
+    },
+    "0xFC4": {
+      "name": "VX_CSR_NUM_BARRIERS",
+      "desc": "number of hardware barrier units",
+      "access": "ro"
+    },
+    "0xF11": {
+      "name": "mvendorid",
+      "desc": "device vendor id (Vortex writes 0)",
+      "access": "ro"
+    },
+    "0xF12": {
+      "name": "marchid",
+      "desc": "device arch id (Vortex writes 0)",
+      "access": "ro"
+    },
+    "0xF13": {
+      "name": "mimpid",
+      "desc": "device impl id (Vortex writes 0)",
+      "access": "ro"
+    },
+    "0xF14": {
+      "name": "VX_CSR_MHARTID",
+      "desc": "hart id (global thread id)",
+      "access": "ro"
+    },
+    "0x300": {
+      "name": "mstatus",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x301": {
+      "name": "misa",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x302": {
+      "name": "medeleg",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x303": {
+      "name": "mideleg",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x304": {
+      "name": "mie",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x305": {
+      "name": "mtvec",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x340": {
+      "name": "VX_CSR_MSCRATCH",
+      "desc": "kernel args pointer (a0) at CTA entry; spawn args block in legacy path",
+      "access": "rw"
+    },
+    "0x341": {
+      "name": "mepc",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x342": {
+      "name": "mcause",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x343": {
+      "name": "mtval",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x744": {
+      "name": "mnstatus",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x180": {
+      "name": "satp",
+      "desc": "page table root (Sv39/Sv32); bare mode in rev 1",
+      "access": "rw"
+    },
+    "0x3A0": {
+      "name": "pmpcfg0",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x3B0": {
+      "name": "pmpaddr0",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x001": {
+      "name": "fflags",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x002": {
+      "name": "frm",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0x003": {
+      "name": "fcsr",
+      "desc": "standard",
+      "access": "rw"
+    },
+    "0xB00": {
+      "name": "mcycle",
+      "desc": "cycle counter (also MPM counter 0)",
+      "access": "ro"
+    },
+    "0xB80": {
+      "name": "mcycle_h",
+      "desc": "high word of cycle counter (32-bit builds)",
+      "access": "ro"
+    },
+    "0xB02": {
+      "name": "minstret",
+      "desc": "instructions retired",
+      "access": "ro"
+    }
+  },
+  "mpm": {
+    "base": "0xB00",
+    "base_h": "0xB80",
+    "counters": {
+      "0xB01": "MPM_RESERVED",
+      "0xB02": "MINSTRET",
+      "0xB03": "MPM_SCHED_IDLE",
+      "0xB04": "MPM_ACTIVE_WARPS",
+      "0xB05": "MPM_STALLED_WARPS",
+      "0xB06": "MPM_ISSUED_WARPS",
+      "0xB07": "MPM_ISSUED_THREADS",
+      "0xB08": "MPM_STALL_FETCH",
+      "0xB09": "MPM_STALL_IBUF",
+      "0xB0A": "MPM_STALL_SCRB",
+      "0xB0B": "MPM_STALL_OPDS",
+      "0xB0C": "MPM_STALL_ALU",
+      "0xB0D": "MPM_STALL_FPU",
+      "0xB0E": "MPM_STALL_LSU",
+      "0xB0F": "MPM_STALL_SFU",
+      "0xB10": "MPM_STALL_TCU",
+      "0xB11": "MPM_BRANCHES",
+      "0xB12": "MPM_DIVERGENCE",
+      "0xB13": "MPM_INSTR_ALU",
+      "0xB14": "MPM_INSTR_FPU",
+      "0xB15": "MPM_INSTR_LSU",
+      "0xB16": "MPM_INSTR_SFU",
+      "0xB17": "MPM_INSTR_TCU",
+      "0xB1A": "MPM_IFETCHES",
+      "0xB1B": "MPM_IFETCH_LT",
+      "0xB1C": "MPM_LOADS",
+      "0xB1D": "MPM_LOAD_LT",
+      "0xB1E": "MPM_STORES"
+    },
+    "conflict_note": "VX_types.toml:714-756 defines a second conflicting MPM map (icache/dcache/l2cache counters) reusing the same numbers; the core map above is implemented",
+    "source": "VX_types.toml:634-708"
+  },
+  "dcr": {
+    "status": "names_known_numbers_open",
+    "note": "numeric DCR addresses are not present in any allowed public source; see OQ-ABI-2 in spec/abi.md",
+    "kmu_block": [
+      "VX_DCR_KMU_STARTUP_ADDR0",
+      "VX_DCR_KMU_STARTUP_ADDR1",
+      "VX_DCR_KMU_KERNEL_ENTRY0",
+      "VX_DCR_KMU_KERNEL_ENTRY1",
+      "VX_DCR_KMU_STARTUP_ARG0",
+      "VX_DCR_KMU_STARTUP_ARG1",
+      "VX_DCR_KMU_BLOCK_DIM_X",
+      "VX_DCR_KMU_BLOCK_DIM_Y",
+      "VX_DCR_KMU_BLOCK_DIM_Z",
+      "VX_DCR_KMU_GRID_DIM_X",
+      "VX_DCR_KMU_GRID_DIM_Y",
+      "VX_DCR_KMU_GRID_DIM_Z",
+      "VX_DCR_KMU_LMEM_SIZE",
+      "VX_DCR_KMU_BLOCK_SIZE",
+      "VX_DCR_KMU_WARP_STEP_X",
+      "VX_DCR_KMU_WARP_STEP_Y",
+      "VX_DCR_KMU_WARP_STEP_Z",
+      "VX_DCR_KMU_CLUSTER_DIM_X",
+      "VX_DCR_KMU_CLUSTER_DIM_Y",
+      "VX_DCR_KMU_CLUSTER_DIM_Z"
+    ],
+    "other_dcr_referenced": [
+      "VX_DCR_MMU_SATP_LO",
+      "VX_DCR_MMU_SATP_HI",
+      "VX_DCR_MMU_FAULT_INFO",
+      "VX_DCR_MMU_FAULT_VA",
+      "VX_DCR_MMU_FAULT_VA_HI",
+      "VX_DCR_BASE_CACHE_FLUSH"
+    ]
+  },
+  "command_processor": {
+    "opcodes": {
+      "MEM_WRITE": "0x01",
+      "MEM_READ": "0x02",
+      "MEM_COPY": "0x03",
+      "DCR_WR": "0x04",
+      "DCR_RD": "0x05",
+      "LAUNCH": "0x06",
+      "EVT_SIG": "0x08",
+      "EVT_WAIT": "0x09",
+      "CACHE_FLUSH": "0x0A",
+      "LAUNCH_QMD": "0x0B",
+      "DRAW": "0x0C",
+      "LAUNCH_IND": "0x0D"
+    },
+    "register_offsets": {
+      "CTRL": "0x000",
+      "STATUS": "0x004",
+      "DEV_CAPS": "0x008",
+      "SATP_LO": "0x028",
+      "SATP_HI": "0x02C",
+      "Q_RING_BASE_LO": "0x100",
+      "Q_RING_BASE_HI": "0x104",
+      "Q_HEAD_ADDR_LO": "0x108",
+      "Q_HEAD_ADDR_HI": "0x10C",
+      "Q_CMPL_ADDR_LO": "0x110",
+      "Q_CMPL_ADDR_HI": "0x114",
+      "Q_RING_SIZE_LOG2": "0x118",
+      "Q_CONTROL": "0x11C",
+      "Q_TAIL_LO": "0x120",
+      "Q_TAIL_HI": "0x124",
+      "Q_SEQNUM": "0x128",
+      "Q_ERROR": "0x12C",
+      "Q_LAST_DCR_RSP": "0x130"
+    },
+    "source": "vortex sw/runtime/common/device.cpp:60-101 (upstream master tree)"
+  },
+  "memory_map": {
+    "user_base": "0x0000000000010000",
+    "io_base": "0x0000000000000040",
+    "io_cout_addr": "0x0000000000000040",
+    "io_cout_slots": 64,
+    "io_cout_ring": 512,
+    "io_cout_size": 33536,
+    "io_exit_code": "0x8348",
+    "io_end": "0x0000000000010000",
+    "stack_base_pinned_3x": "0x00000001FFFF0000",
+    "stack_log2_size_pinned_3x": 13,
+    "stack_log2_size_upstream_master": 14,
+    "lmem_base": "same as stack base",
+    "page_table_base": "0x00000000F0000000",
+    "om_base": "0x00000000E0000000",
+    "om_end": "0x00000000F0000000",
+    "note": "stack base and stack log2 size are software/build constants; the hardware takes them from the image"
+  },
+  "kernel_binary": {
+    "container": {
+      "header": [
+        "min_vma:u64le",
+        "max_vma:u64le"
+      ],
+      "payload": "objcopy -O binary output, zero padded to _edata",
+      "footer": "optional VXSYMTAB"
+    },
+    "vxsymtab": {
+      "string_blob": "kernel names back to back",
+      "entry": [
+        "name_off:u32",
+        "name_len:u16",
+        "pad:u16",
+        "pc:u64"
+      ],
+      "count": "u32",
+      "magic": "VXSYMTAB (8 bytes)"
+    },
+    "entry_symbol": "__vx_kentry_<name>",
+    "legacy_entry_name": "kernel_main exposed as main",
+    "source": "vortex sw/kernel/scripts/vxbin.py:77-150"
+  },
+  "entry_state": {
+    "pc": "program image base (VX_DCR_KMU_STARTUP_ADDR) = _start / __vx_cta_entry",
+    "s11": "kernel entry PC from VX_CSR_CTA_ENTRY (0xCE1)",
+    "a0": "kernel argument block pointer from VX_CSR_MSCRATCH (0x340)",
+    "sp": "VX_MEM_STACK_BASE_ADDR - (mhartid << VX_MEM_STACK_LOG2_SIZE)",
+    "gp": "__global_pointer (when NEED_GP)",
+    "tp": "_end + mhartid * __tls_block_size, TLS initialised by __init_tls",
+    "satp": "page table root from VX_MEM_PAGE_TABLE_BASE_ADDR (Sv39/Sv32); bare mode in rev 1",
+    "retire_sequence": [
+      "wsync",
+      "vx_tmc 0"
+    ],
+    "source": "vortex sw/kernel/src/vx_start.S:62-145"
+  },
+  "warp_model": {
+    "logical_threads_per_warp": 32,
+    "physical_execution_lanes": [
+      4,
+      8,
+      16
+    ],
+    "substeps_per_instruction": "ceil(32 / PHYSICAL_EXECUTION_LANES)",
+    "lane_mapping": "logical thread t runs on physical lane t mod lanes in substep floor(t / lanes)",
+    "mask_bits": "logical thread id; a fully masked substep is skipped",
+    "thread_id_csr": "0xCC0",
+    "warp_id_csr": "0xCC1",
+    "core_id_csr": "0xCC2",
+    "num_threads_csr": "0xFC0",
+    "num_warps_csr": "0xFC1",
+    "num_cores_csr": "0xFC2"
+  },
+  "provenance": {
+    "vortex_upstream_commit": "50cb174546ec69a3869b42b8871e932e4440511f (pinned by CuPBoP_Vortex)",
+    "vortex_upstream_master_commit": "26e042b4f41d7f66dcb0f8beaba24fdc45381889 (also checked out in third_party)",
+    "llvm_fork_commit": "ca6791f23d06f042741bfe3f437e894c818ea0b3 (vortexgpgpu/llvm, branch vortex_3.x)",
+    "cupbop_vortex_commit": "e0f6607f18a6628af57fe97791a8367eacada781 (Volt v1.1)",
+    "clean_room": "no Vortex hw/ or sim/ content was read"
+  },
+  "open_questions": [
+    {
+      "id": "OQ-ABI-1",
+      "topic": "launch model used by the CuPBoP host runtime",
+      "status": "open"
+    },
+    {
+      "id": "OQ-ABI-2",
+      "topic": "numeric DCR addresses of the KMU block",
+      "status": "open"
+    },
+    {
+      "id": "OQ-ABI-3",
+      "topic": "byte layout of the kernel argument blob",
+      "status": "open"
+    },
+    {
+      "id": "OQ-ABI-4",
+      "topic": "RVC enabled in the shipped image",
+      "status": "open"
+    },
+    {
+      "id": "OQ-ISA-6",
+      "topic": "stack window stride (13 vs 14) and base",
+      "status": "open"
+    },
+    {
+      "id": "OQ-MPM-1",
+      "topic": "two conflicting MPM counter maps",
+      "status": "open"
+    },
+    {
+      "id": "OQ-MEM-2",
+      "topic": "local memory window is an aperture, not DRAM",
+      "status": "open"
+    }
+  ]
+}
