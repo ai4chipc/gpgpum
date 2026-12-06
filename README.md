@@ -1,7 +1,11 @@
 # GPGPU M
 
-- [gpgpu-p4](gpgpu-p4/docs/project_spec.md) contains the phase-4 work tree with RTL, simulation, benchmarks, and ASIC and FPGA flows.
-- [independent-gpgpu](independent-gpgpu/docs/project_spec.md) contains the independent implementation work tree and its verification sources.
-- [Project specification](spec.md) describes the architecture and delivery phases.
+The project started with a single file, `spec.md`. All other files in this repository were generated from that specification, including the RTL, software, build and verification scripts, benchmarks, test artifacts, and documentation. The specification defines an independent CUDA-compatible RISC-V GPGPU and its path from SystemVerilog RTL to simulation, FPGA verification, and ASIC implementation. [Read the project specification](spec.md).
 
-Each project includes toolchain setup, test scripts, and third-party notices. The VecAdd ELF and VXBin fixtures are included for the host-side tests. The ELF debug paths use a generic build directory. Flow commands in the ASIC and FPGA guides can regenerate the local run outputs.
+## Repository layout
+
+- The independent implementation and its verification sources are in [independent-gpgpu](independent-gpgpu/).
+- The phase 4 RTL, simulation, benchmarks, and FPGA and ASIC flows are in [gpgpu-p4](gpgpu-p4/).
+- The AMD Versal CIPS block configuration is in [cips_block.tcl](cips_block.tcl).
+
+Both work trees include toolchain setup instructions, tests, and third-party notices. The VecAdd ELF and VXBin fixtures support host-side tests. The ASIC and FPGA guides give commands for regenerating local run outputs.
